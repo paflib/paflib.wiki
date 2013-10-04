@@ -1,0 +1,271 @@
+= Event Based Branching - Overview, ABI, and API =
+
+''Note: for this discussion the terms 'problem-state' and 'user-space' are synonymous.  Likewise, 'privileged-state' is synonymous with 'kernel-space'.''
+
+== Overview ==
+The '''Event-Based Branching Facility''' is a new Power Architecture ISA 2.07 hardware facility, under {{{[Category: Server]}}}, that generates ''event-based exceptions'' when a certain event criteria is met. Currently ISA 2.07 (on POWER8 hardware) only defines one type of EBB - the Performance Monitoring Unit (PMU) EBB. Following an EBB exception, the BESCR register tells which kind of event triggered the exception.
+
+The EBB facility is a per-hardware-thread problem-state facility but access to the PMU (performance monitor unit) and initialization of the EBB facility is privileged.  A problem-state application granted access to the facility directly will register a callback function as an EBB handler by setting the handler address into the '''EBBHR''' register.
+
+When a specified/requested PMU overflows, an exception will be generated and as a result the problem-state application's EBB handler will be invoked and execution will continue in ''event-based exception context'' until the handler returns control to the address in the '''EBBRR''' using the '''rfebb''' instruction.
+
+There are Power Architecture ELF ABI interoperability considerations which complicate the usage of this facility in order to remain ABI compliant.  As a result, it is suggested that user applications utilize an API provided by '''libpaf-ebb''' that handles the ABI implications consistently and correctly and provides a handler by proxy.
+
+=== ISA 2.07 Event-Based Branch Facility ===
+
+Power ISA 2.07 provides the following registers and instructions to enable EBB.
+
+* '''Branch Event Status and Control Register (BESCR)''' - This register holds control and status information about the EBB facility.
+
+* '''Event-Based Branch Handler Register (EBBHR)''' - This register holds the address of the problem-state EBB handler which will be invoked when an event-based exception is encountered.
+
+* '''Event-Based Branch Return Register (EBBRR)''' - Program control will return to the address held in this register when the '''rfebb''' instruction is invoked following completion of the problem-state EBB handler.  This register is populated implicitly by the hardware when an event-based exception is generated.
+
+* '''rfebb''' instruction - Returns program control from the registered EBB handler to the process which caused the event-based exception to occur.
+
+** Per the ISA:
+ If the processor was in transactional state when the event-based branch occurred, it is put into suspended state. The '''Transactional State''' field of the '''BESCR''' register will indicate the state of the processor when the event-based exception occurred.
+
+''Note: The '''rfebb''' instruction implicitly calls '''.tresume''' before branching to the return address held in the '''EBBRR'''.  The implication is that the problem-state application needs to know that it might be operating in '''Transaction Suspended''' state.''
+
+The following Power ISA '''Programming Note''' defines the steps that need to be taken by a problem-state application in order to initialize and use the EBB facility:
+
+ In order to initialize the Event-Based Branch facility for Performance Monitor event-based exceptions software performs the following operations.
+
+ 1. Software requests control of the Event-Based Branch facility from the system program.
+ 2. Software requests the System Program to initialize the Performance Monitor as desired.
+ 3. Software sets the EBBHR to the effective address of the event-based branch handler routine.
+ 4. Software enables Performance Monitor event-based exceptions in the BESCR Control Field by setting BESCRPME to 1. BESCRPMEO should also be set to 0. 5. Software sets the GE bit in the BESCR to enable event-based branches.
+
+The ISA indicates that EBB handlers typically reset event handler status bits upon entry and enable event enable bits after processing an event.  This will prevent implicit EBB handler recursion.  Recursion can be enabled by problelm-state software in the EBB handler by enabling the BESCR GE bit.  The authors of this text see little value in profiling the EBB handler in this way and therefore this is not recommended.
+
+=== Linux Kernel Enablement ===
+
+The Linux kernel controls initialization and problem-state access to the PMU and EBB facility as a necessary first step to using the EBB facility.
+
+Conveniently, problem-state access to the PMU and EBB facility is wrapped into the Linux kernel's perf interface, using the {{{__NR_perf_event_open}}} syscall, whereby the first call to the interface causes the necessary initialization.
+
+Once the EBB facility has been configured the Linux kernel stays out of the way of the facility during program execution/operation, except in the case of a task switch, including during execution of the EBB handler.  In order to provide the EBB facility across software threads the Linux kernel will preserve the EBB SPRs on task-switch in order to persist the software-thread EBB register state.
+
+The following patch set provides context switching for Event Based Branch (EBB) SPRs: http://comments.gmane.org/gmane.linux.ports.ppc.embedded/58734
+
+=== PMU Availability ===
+
+The Linux kernel will presently manage PMU availability across several threads.  It must be understood that using EBB in multiple threads will lower the resolution of monitoring and potentially increase the amount of time necessary to generate the event-based exception as determined by the specified PMU event count.
+
+Effective monitoring requires that a user understand the intricacies of selecting events to monitor and PMU assignments.  Those intricacies are outside the scope of this document.
+
+== ABI ==
+
+In order to maintain binary congruence with the ELF gABI and ELF psABI, a conforming implementation must follow this proposed ABI.
+
+At the occurrence of an ''event-based exception'' program control is switched to the address held in the EBBHR.  This is the EBB handler, and it is registered by a problem-state application prior to enabling the event-based branch facility.
+
+In order to preserve the register state of the system prior to the ''event-based exception'' (so that the system can be returned to that state when the handler returns) the EBB handler shall, at a minimum, preserve the '''volatile registers''' on the application stack using an ''event-based exception stack frame'' (described below).  At the conclusion of processing of the ''event-based exception'' the handler shall restore the saved registers to their previous state and pop the event-based exception stack frame.
+
+In congruence with standing ELF ABI register preservation rules, preservation of non-volatile registers on the stack continues to be the responsibility of all functions that use these registers, including an EBB handler and any functions executing in event-based exception context.
+
+For added assurance, an EBB handler '''may''' preserve the entire set of non-volatile registers in the EBB stack frame before it uses any of them.  This is recommended if the EBB Handler serves as a proxy handler for unknown user handlers which can't be trusted.
+
+The Event-Based Exception Stack Frame defined here follows the psABI stack frame layout with regard to the location of the Link Register Save Area, since routines called by the EBB handler can be compiler generated, and such routines will expect that the parent frame's Link Register Save Area is in the canonical location.
+
+{| class="wikitable"
+!colspan="2"|Event-Based Exception Stack Frame - POWERPC64
+|-
+|rowspan="2"|Previous Frame N-1
+|Frame Contents
+|-
+|Backchain Pointer to Frame N-2
+|-
+|rowspan="2"|Previous Frame N
+|Frame Contents
+|-
+|Backchain Pointer to Frame N-1
+|-
+|rowspan="13"|Event-Based Exception Frame
+|-
+|288 Bytes at the top of the stack reserved (protected) by the kernel for fast, temporary, stack usage via negative offset from the stack pointer. We can't clobber this when we stack an EBB frame so we have to preserve it.
+|-
+|Vector Scalar Register save Area - Low 64-bits of VS0-VS32 (256 bytes) [Optional] - 16 byte aligned
+|-
+|Vector Status and Control Register - VSCR (4 bytes) [Optional]
+|-
+|Vector Registers - V0-V31 (512 bytes) [Optional] - 16 byte aligned
+|-
+|Floating Point Registers - F0-F31 (256 bytes) [Optional]
+|-
+|Floating-Point Status and Control Register - FPSCR (8 bytes)
+|-
+|General Purpose Registers - R0, R2-R31 (248 bytes)
+|-
+|Fixed-Point Exception Register - XER (8 bytes)
+|-
+|Count Register - CTR (8 bytes)
+|-
+|Link Register Save - LR (8 bytes) - SP + 16
+|-
+|CR Save (8 bytes) - SP + 8
+|-
+|Backchain Pointer to Frame N
+|-
+|}
+
+{| class="wikitable"
+!colspan="2"|Event-Based Exception Stack Frame - POWERPC32
+|-
+|rowspan="2"|Previous Frame N-1
+|Frame Contents
+|-
+|Backchain Pointer to Frame N-2
+|-
+|rowspan="2"|Previous Frame N
+|Frame Contents
+|-
+|Backchain Pointer to Frame N-1
+|-
+|rowspan="12"|Event-Based Exception Frame
+|-
+|16 Bytes at the top of the stack reserved (protected) by the kernel. We can't clobber this when we stack an EBB frame so we have to preserve it.
+|-
+|Vector Scalar Register save Area - Low 64-bits of VS0-VS32 (256 bytes) [Optional] - 16 byte aligned
+|-
+|Vector Status and Control Register - VSCR (4 bytes) [Optional]
+|-
+|Vector Registers - V0-V31 (512 bytes) [Optional] - 16 byte aligned
+|-
+|Floating Point Registers - F0-F31 (256 bytes) [Optional]
+|-
+|Floating-Point Status and Control Register - FPSCR (8 bytes)
+|-
+|General Purpose Registers - R0, R2-R31 (124 bytes)
+|-
+|Fixed-Point Exception Register - XER (4 bytes)
+|-
+|Count Register - CTR (4 bytes)
+|-
+|Link Register Save - LR (4 bytes) - SP + 4
+|-
+|Backchain Pointer to Frame N
+|-
+|}
+
+The EBB frame must be stacked atomically, per the Power Architecture ELF psABI convention.  The fields of the EBB frame must be populated while EBB exceptions are disabled in order to preserve a full/complete picture of the EBB Frame.
+
+This ABI reserves four pointer sized slots in the Thread Local Storage (TLS) Thread Control Block (TCB) header.
+
+* Thread-specific EBB Pointer
+* EBB Context Pointer
+* ''Reserved'' 
+* ''Reserved''
+
+The '''Thread-specific EBB Pointer''' is an EBB relevant pointer slot for each individual thread.  A proxy-handler may use this to save the address each thread-specific user handler to be called by the proxy handler when an event-based exception is handled.  A direct handler may use this to save the thread-specific address of the function to be invoked upon handling of the ''event-based exception''.
+
+The '''EBB Context Pointer''' is a pointer to thread-specific data so that an invoked user handler can find the thread-specific data that caused the exception to occur.
+
+=== Event-based Exception Safe Functions ===
+
+Similar to async-signal safe functions (those functions which are safe to be called in a signal handler), we have the concept of ''event-based exception safe functions''.
+
+Using trylocks is safe, while using waitlocks will likely result in deadlock.
+
+==== Restrictions ====
+
+ * malloc - ''If an event-based exception is taken during execution of malloc (after a lock is taken) and the EBB handler, or code running in the event-based exception context, executes a malloc call, the handler will deadlock while waiting on the same lock.''
+
+ * no waitlocks.
+
+ * No spawning threads.
+
+ * No shared memory operations.
+
+ * Garbage collection?
+
+=== ABI considerations ===
+
+ * ''Is recursion of EBB handlers possible?''
+  Per the ISA description of the GE bits of the BESCR:
+
+ When an event-based branch occurs, GE is
+ set to 0 and is not altered by hardware until
+ rfebb 1 is executed or software sets GE=1
+ and another event-based branch occurs.}}}
+
+** The implication of this statement is that recursion in EBB handlers is not precluded '''but''' software needs to explicitly re-enable event-based exceptions because they're turned off by default once inside the EBB handler. It is possible, but as a first pass, there seems to be little value in profiling the registered EBB Handler and is therefore disallowed by this version of the ABI.
+
+* ''What happens when we run out of stack and take an EBB interrupt?''
+
+* GLIBC minimum kernel is 2.6.19 while perf events subsystem (which provides sys_perf_event_open) was included only at 2.6.31. This make PMU initialization unavailable on some GLIBC configurations, although the EBB itself maybe available. It will need to add an internal variable that will hold if system support perf subsystem and return an error plus errno if kernel is too old.
+
+== API ==
+
+=== EBB Initialization API ===
+
+Initialization of the EBB facility and of the PMU is protected and access by a problem-state application must be granted. Although the Linux Kernel provides the {{{__NR_perf_event_open syscall}}}, GLIBC does not provide any wrapper or header to handle it. 
+
+To address it, libpaf-ebb provides two functions to initialize and reset the PMU:
+
+ int paf_ebb_pmu_init (uint64_t raw_event, int group);
+ void paf_ebb_pmu_reset (void);
+
+The first time a process calls ppcebb_pmu_init (...) the kernel will initialize the event raw_event and enable problem-state access to the EBB facility.  This satisfies the first two criteria of the:
+
+# Software requests control of the Event-Based Branch facility from the system program.
+# Software requests the System Program to initialize the Performance Monitor as desired.}}}
+
+The paf_ebb_pmu_reset function resets the PMU counter to trigger another event after the first one.  paf_ebb_pmu_reset is called by the libpaf-ebb EBB handler.
+
+=== EBB Runtime API ===
+
+EBB support is[Category:Server] but should be treated as optional.  Therefore these public APIs will return an error in the event that the Linux Hardware Capabilities information reveal that the EBB facility is not available at the time when the runtime is executed.
+
+'''SYNOPSIS'''
+
+ typedef void (*ebbhandler_t)(void *);
+ #define EBB_REG_ERR ((ebbhandler_t) -1)
+
+ typedef enum
+ {
+  PAF_EBB_CALLBACK_ALL_SAVE,
+ #define PAF_EBB_CALLBACK_ALL_SAVE PAF_EBB_CALLBACK_ALL_SAVE
+   PAF_EBB_CALLBACK_GPR_SAVE,
+ #define PAF_EBB_CALLBACK_GPR_SAVE PAF_EBB_CALLBACK_GPR_SAVE
+   PAF_EBB_CALLBACK_FPR_SAVE,
+ #define PAF_EBB_CALLBACK_FPR_SAVE PAF_EBB_CALLBACK_FPR_SAVE
+   PAF_EBB_CALLBACK_VR_SAVE,
+ #define PAF_EBB_CALLBACK_VR_SAVE PAF_EBB_CALLBACK_VR_SAVE
+   PAF_EBB_CALLBACK_VSR_SAVE,
+ #define PAF_EBB_CALLBACK_VSR_SAVE PAF_EBB_CALLBACK_VSR_SAVE
+ } paf_ebb_callback_type_t;
+
+ #define PAF_EBB_FLAGS_RESET_PMU 0x1
+
+ ebbhandler_t paf_ebb_handler (void);
+ ebbhandler_t paf_ebb_register_handler (ebbhandler_t handler, void *context, 
+  paf_ebb_callback_type_t type, int flags, uint32_t period);
+ int paf_ebb_enable_branches (void);
+ int paf_ebb_disable_branches (void);
+
+'''DESCRIPTION'''
+'''paf_ebb_register_handler()''' registers an EBB handler by proxy, where the user's registered handler doesn't need to worry about setting up an EBB frame, saving/restoring the volatile registers, executing the commands to reset the PMU, or executing the instructions to return control to the interrupted program.  This is all handled by the problem-state handler registered by '''libpaf-ebb''' directly.  The parameter {{{type}}}, which is one of the enumeration types defined by '''paf_ebb_callback_type_t'''', specifies which set of registers the handler saves/restores and '''flags''' specifies additional behavior for the handler.
+
+The '''handler''' and '''context''' will be stored per-thread in the TCB header (GLIBC 2.18+) or internal TLS data. When the PMU exception occurs GLIBC will call '''handler(context)'''.
+
+'''ppcebb_enable_branches()''' allows a user to disable event-based branches against a previously registered ebb handler. This is for all threads.
+
+'''ppcebb_enable_branches()''' allows a user to enable event-based branches against a previously register ebb handler that has been disabled. This is for all threads.
+
+'''RETURN VALUE'''
+
+'''ppcebb_register_handler()''', '''ppcebb_disable_branches()''', and '''ppceeb_enable_branches()''' return '0' on success, and '-1' on failure.
+
+'''ERRORS'''
+'''ENOSYS''' - These functions are not implemented on pre-POWER8 hardware, or the hardware has the feature disabled on configuration, for instance, when a partition is set to run in POWER7 compat mode.[[BR]]
+'''EACCES''' - Access to the PMU and EBB facility is privileged and has not been granted to problem-state, via the {{{sys_perf_event_open()}}} API, prior to these functions being called.[[BR]]
+
+== Usage Best Practices ==
+
+Similar to signal-handlers, it is best to keep operations in an EBB handler to a minimum.  For instance, rather than performing complicated operations in the EBB handler it is wise to have the handler awaken a worker thread to perform said operations.
+
+== References ==
+
+[https://www.power.org/documentation/power-isa-version-2-07/ Power ISA 2.07]
