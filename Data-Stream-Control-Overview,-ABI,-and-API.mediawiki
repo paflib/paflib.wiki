@@ -1,4 +1,4 @@
-= Data Stream Control - Overview, ABI, and API =
+= Data Stream Control - Overview and API =
 
 ''Note: for this discussion the terms 'problem-state' and 'user-space' are synonymous.  Likewise, 'privileged-state' is synonymous with 'kernel-space'.''
 
