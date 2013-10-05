@@ -23,19 +23,17 @@ Power ISA 2.07 provides the following registers and instructions to enable EBB.
 
 * '''rfebb''' instruction - Returns program control from the registered EBB handler to the process which caused the event-based exception to occur.
 
-** Per the ISA:
- If the processor was in transactional state when the event-based branch occurred, it is put into suspended state. The '''Transactional State''' field of the '''BESCR''' register will indicate the state of the processor when the event-based exception occurred.
+** Per the ISA: <tt>if the processor was in transactional state when the event-based branch occurred, it is put into suspended state. The '''Transactional State''' field of the '''BESCR''' register will indicate the state of the processor when the event-based exception occurred.</tt>
 
 ''Note: The '''rfebb''' instruction implicitly calls '''.tresume''' before branching to the return address held in the '''EBBRR'''.  The implication is that the problem-state application needs to know that it might be operating in '''Transaction Suspended''' state.''
 
-The following Power ISA '''Programming Note''' defines the steps that need to be taken by a problem-state application in order to initialize and use the EBB facility:
+The following Power ISA '''Programming Note''' defines the steps that need to be taken by a problem-state application in order to initialize and use the EBB facility: 
 
- In order to initialize the Event-Based Branch facility for Performance Monitor event-based exceptions software performs the following operations.
-
- 1. Software requests control of the Event-Based Branch facility from the system program.
- 2. Software requests the System Program to initialize the Performance Monitor as desired.
- 3. Software sets the EBBHR to the effective address of the event-based branch handler routine.
- 4. Software enables Performance Monitor event-based exceptions in the BESCR Control Field by setting BESCRPME to 1. BESCRPMEO should also be set to 0. 5. Software sets the GE bit in the BESCR to enable event-based branches.
+In order to initialize the Event-Based Branch facility for Performance Monitor event-based exceptions software performs the following operations.
+# Software requests control of the Event-Based Branch facility from the system program.
+# Software requests the System Program to initialize the Performance Monitor as desired.
+# Software sets the EBBHR to the effective address of the event-based branch handler routine.
+# Software enables Performance Monitor event-based exceptions in the BESCR Control Field by setting BESCRPME to 1. BESCRPMEO should also be set to 0. 5. Software sets the GE bit in the BESCR to enable event-based branches.
 
 The ISA indicates that EBB handlers typically reset event handler status bits upon entry and enable event enable bits after processing an event.  This will prevent implicit EBB handler recursion.  Recursion can be enabled by problelm-state software in the EBB handler by enabling the BESCR GE bit.  The authors of this text see little value in profiling the EBB handler in this way and therefore this is not recommended.
 
@@ -69,8 +67,10 @@ For added assurance, an EBB handler '''may''' preserve the entire set of non-vol
 
 The Event-Based Exception Stack Frame defined here follows the psABI stack frame layout with regard to the location of the Link Register Save Area, since routines called by the EBB handler can be compiler generated, and such routines will expect that the parent frame's Link Register Save Area is in the canonical location.
 
+'''Event-Based Exception Stack Frame - POWERPC64'''
 {| class="wikitable"
-!colspan="2"|Event-Based Exception Stack Frame - POWERPC64
+!colspan="1"|
+! align="right"| High Address
 |-
 |rowspan="2"|Previous Frame N-1
 |Frame Contents
@@ -84,30 +84,29 @@ The Event-Based Exception Stack Frame defined here follows the psABI stack frame
 |-
 |rowspan="13"|Event-Based Exception Frame
 |-
-|288 Bytes at the top of the stack reserved (protected) by the kernel for fast, temporary, stack usage via negative offset from the stack pointer. We can't clobber this when we stack an EBB frame so we have to preserve it.
-|-
 |Vector Scalar Register save Area - Low 64-bits of VS0-VS32 (256 bytes) [Optional] - 16 byte aligned
 |-
 |Vector Status and Control Register - VSCR (4 bytes) [Optional]
 |-
 |Vector Registers - V0-V31 (512 bytes) [Optional] - 16 byte aligned
 |-
-|Floating Point Registers - F0-F31 (256 bytes) [Optional]
+|Floating-Point Status and Control Register - FPSCR (8 bytes) [Optional]
 |-
-|Floating-Point Status and Control Register - FPSCR (8 bytes)
+|Floating Point Registers - F0-F31 (256 bytes) [Optional]
 |-
 |General Purpose Registers - R0, R2-R31 (248 bytes)
 |-
 |Fixed-Point Exception Register - XER (8 bytes)
 |-
-|Count Register - CTR (8 bytes)
+|Link Register Save - LR (8 bytes)
 |-
-|Link Register Save - LR (8 bytes) - SP + 16
+|CR Save (8 bytes)
 |-
-|CR Save (8 bytes) - SP + 8
+|288 Bytes uses as volatile storage (PowerPC64 ABI section 3.2.2. The Stack Frame) plus 48 bytes for the EBB callback handler frame
 |-
 |Backchain Pointer to Frame N
 |-
+! align="right"| Low Address
 |}
 
 {| class="wikitable"
