@@ -208,6 +208,7 @@ Initialization of the EBB facility and of the PMU is protected and access by a p
 To address it, libpaf-ebb provides two functions to initialize and reset the PMU:
 
  int paf_ebb_pmu_init (uint64_t raw_event, int group);
+ void paf_ebb_pmu_set_period(uint32_t sample_period);
  void paf_ebb_pmu_reset (void);
 
 The first time a process calls ppcebb_pmu_init (...) the kernel will initialize the event raw_event and enable problem-state access to the EBB facility.  This satisfies the first two criteria of the:
