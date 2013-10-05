@@ -109,8 +109,11 @@ The Event-Based Exception Stack Frame defined here follows the psABI stack frame
 ! align="right"| Low Address
 |}
 
+
+'''Event-Based Exception Stack Frame - POWERPC32'''
 {| class="wikitable"
-!colspan="2"|Event-Based Exception Stack Frame - POWERPC32
+!colspan="1"|
+! align="right"| High Address
 |-
 |rowspan="2"|Previous Frame N-1
 |Frame Contents
@@ -122,9 +125,7 @@ The Event-Based Exception Stack Frame defined here follows the psABI stack frame
 |-
 |Backchain Pointer to Frame N-1
 |-
-|rowspan="12"|Event-Based Exception Frame
-|-
-|16 Bytes at the top of the stack reserved (protected) by the kernel. We can't clobber this when we stack an EBB frame so we have to preserve it.
+|rowspan="13"|Event-Based Exception Frame
 |-
 |Vector Scalar Register save Area - Low 64-bits of VS0-VS32 (256 bytes) [Optional] - 16 byte aligned
 |-
@@ -132,20 +133,23 @@ The Event-Based Exception Stack Frame defined here follows the psABI stack frame
 |-
 |Vector Registers - V0-V31 (512 bytes) [Optional] - 16 byte aligned
 |-
-|Floating Point Registers - F0-F31 (256 bytes) [Optional]
-|-
 |Floating-Point Status and Control Register - FPSCR (8 bytes)
+|-
+|Floating Point Registers - F0-F31 (256 bytes) [Optional]
 |-
 |General Purpose Registers - R0, R2-R31 (124 bytes)
 |-
 |Fixed-Point Exception Register - XER (4 bytes)
 |-
+|Link Register Save - LR (4 bytes)
+|-
 |Count Register - CTR (4 bytes)
 |-
-|Link Register Save - LR (4 bytes) - SP + 4
+|16 bytes for the EBB callback handler frame
 |-
 |Backchain Pointer to Frame N
 |-
+! align="right"| Low Address
 |}
 
 The EBB frame must be stacked atomically, per the Power Architecture ELF psABI convention.  The fields of the EBB frame must be populated while EBB exceptions are disabled in order to preserve a full/complete picture of the EBB Frame.
