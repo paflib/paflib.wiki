@@ -4,7 +4,7 @@
 
 == Overview ==
 
-The '''Data Stream Control Register (DSCR) [Category: Stream]''' is a Power Architecture hardware facility available since Power ISA 2.05 as privileged-state, and ISA 2.07 as problem-state. It affects how the processor handles hardware-detected and software-defined data streams.
+The '''Data Stream Control Register (DSCR)''' <nowiki>[Category: Stream]</nowiki> is a Power Architecture hardware facility available since Power ISA 2.05 as privileged-state. Since ISA 2.07 it is now available as problem-state. It affects how the processor handles hardware-detected and software-defined data streams.
 
 === Feature availability according to ISA version ===
 
