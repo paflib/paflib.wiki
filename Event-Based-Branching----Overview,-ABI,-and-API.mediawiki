@@ -3,9 +3,9 @@
 ''Note: for this discussion the terms 'problem-state' and 'user-space' are synonymous.  Likewise, 'privileged-state' is synonymous with 'kernel-space'.''
 
 == Overview ==
-The '''Event-Based Branching Facility''' is a new Power Architecture ISA 2.07 hardware facility, under {{{[Category: Server]}}}, that generates ''event-based exceptions'' when a certain event criteria is met. Currently ISA 2.07 (on POWER8 hardware) only defines one type of EBB - the Performance Monitoring Unit (PMU) EBB. Following an EBB exception, the BESCR register tells which kind of event triggered the exception.
+The '''Event-Based Branching Facility''' is a new Power Architecture ISA 2.07 hardware facility, under <nowiki>[Category:Server]</nowiki>, that generates ''event-based exceptions'' when a certain event criteria is met. Currently ISA 2.07 (on POWER8 hardware) only defines one type of EBB - the Performance Monitoring Unit (PMU) EBB. Following an EBB exception, the BESCR register tells which kind of event triggered the exception.
 
-The EBB facility is a per-hardware-thread problem-state facility but access to the PMU (performance monitor unit) and initialization of the EBB facility is privileged.  A problem-state application granted access to the facility directly will register a callback function as an EBB handler by setting the handler address into the '''EBBHR''' register.
+The EBB facility is a per-hardware-thread problem-state facility with access to the PMU (performance monitor unit) and initialization under privileged-state.  A problem-state application with direct access to the facility will register a callback function as an EBB handler by setting the handler address into the '''EBBHR''' register.
 
 When a specified/requested PMU overflows, an exception will be generated and as a result the problem-state application's EBB handler will be invoked and execution will continue in ''event-based exception context'' until the handler returns control to the address in the '''EBBRR''' using the '''rfebb''' instruction.
 
@@ -35,7 +35,7 @@ In order to initialize the Event-Based Branch facility for Performance Monitor e
 # Software sets the EBBHR to the effective address of the event-based branch handler routine.
 # Software enables Performance Monitor event-based exceptions in the BESCR Control Field by setting BESCRPME to 1. BESCRPMEO should also be set to 0. 5. Software sets the GE bit in the BESCR to enable event-based branches.
 
-The ISA indicates that EBB handlers typically reset event handler status bits upon entry and enable event enable bits after processing an event.  This will prevent implicit EBB handler recursion.  Recursion can be enabled by problelm-state software in the EBB handler by enabling the BESCR GE bit.  The authors of this text see little value in profiling the EBB handler in this way and therefore this is not recommended.
+The ISA indicates that EBB handlers typically reset event handler status bits upon entry and enable event enable bits after processing an event.  This will prevent implicit EBB handler recursion.  Recursion can be enabled by problem-state software in the EBB handler by enabling the BESCR GE bit.  The authors of this text see little value in profiling the EBB handler in this way and therefore this is not recommended.
 
 === Linux Kernel Enablement ===
 
@@ -263,8 +263,8 @@ The '''handler''' and '''context''' will be stored per-thread in the TCB header 
 '''ppcebb_register_handler()''', '''ppcebb_disable_branches()''', and '''ppceeb_enable_branches()''' return '0' on success, and '-1' on failure.
 
 '''ERRORS'''
-'''ENOSYS''' - These functions are not implemented on pre-POWER8 hardware, or the hardware has the feature disabled on configuration, for instance, when a partition is set to run in POWER7 compat mode.[[BR]]
-'''EACCES''' - Access to the PMU and EBB facility is privileged and has not been granted to problem-state, via the {{{sys_perf_event_open()}}} API, prior to these functions being called.[[BR]]
+'''ENOSYS''' - These functions are not implemented on pre-POWER8 hardware, or the hardware has the feature disabled on configuration, for instance, when a partition is set to run in POWER7 compat mode.<br />
+'''EACCES''' - Access to the PMU and EBB facility is privileged and has not been granted to problem-state, via the {{{sys_perf_event_open()}}} API, prior to these functions being called.<br />
 
 == Usage Best Practices ==
 
