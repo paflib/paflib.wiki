@@ -59,6 +59,8 @@ To access the DSCR facility just use the following functions.
  int paf_dsc_get(uint64_t *dscr);
  int paf_dsc_set(uint64_t dscr);
 
+Compile and link with '''-lpaf-dsc'''.
+
 The function '''paf_dsc_check_support()''' checks the available DSCR features, returning the bit flags and fields supported by the processor.
 
 These are features supported by Power ISA 2.05:
@@ -153,3 +155,7 @@ The function '''paf_dsc_set()''' sets the current DSCR content to ''dscr''. It r
 == Further Information ==
 
 [https://www.ibm.com/developerworks/community/wikis/home?lang=en#!/wiki/W51a7ffcf4dfd_4b40_9d82_446ebc23c550/page/A%20Proper%20Use%20of%20Data%20Stream%20Control%20Register%20of%20POWER%20Processors A Proper Use of Data Stream Control Register of POWER Processors]
+
+[https://www.power.org/documentation/power-isa-version-2-07/ Power ISA 2.07]
+
+[http://www.power.org/documentation/power-isa-version-2-06-revision-b/ Power ISA 2.06]
