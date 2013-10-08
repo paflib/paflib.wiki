@@ -102,7 +102,7 @@ The Event-Based Exception Stack Frame defined here follows the psABI stack frame
 |-
 |CR Save (8 bytes)
 |-
-|288 Bytes uses as volatile storage (PowerPC64 ABI section 3.2.2. The Stack Frame) plus 112 bytes for the EBB callback handler frame
+|288 Bytes uses as volatile storage (PowerPC64 ABI section 3.2.2. The Stack Frame), 112 bytes for the EBB callback handler frame, and 112 bytes for the EBB internal hook handler (__paf_ebb_ebb_hook)
 |-
 ! align="right"| Low Address
 |}
@@ -143,7 +143,7 @@ The Event-Based Exception Stack Frame defined here follows the psABI stack frame
 |-
 |Count Register - CTR (4 bytes)
 |-
-|16 bytes for the EBB callback handler frame
+|16 bytes for the EBB callback handler frame plus 12 bytes for EBB internal hook handler (__paf_ebb_ebb_hook)
 |-
 |Backchain Pointer to Frame N
 |-
