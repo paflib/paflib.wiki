@@ -82,7 +82,7 @@ The Event-Based Exception Stack Frame defined here follows the psABI stack frame
 |-
 |Backchain Pointer to Frame N-1
 |-
-|rowspan="13"|Event-Based Exception Frame
+|rowspan="12"|Event-Based Exception Frame
 |-
 |Vector Scalar Register save Area - Low 64-bits of VS0-VS32 (256 bytes) [Optional] - 16 byte aligned
 |-
@@ -102,9 +102,7 @@ The Event-Based Exception Stack Frame defined here follows the psABI stack frame
 |-
 |CR Save (8 bytes)
 |-
-|288 Bytes uses as volatile storage (PowerPC64 ABI section 3.2.2. The Stack Frame) plus 48 bytes for the EBB callback handler frame
-|-
-|Backchain Pointer to Frame N
+|288 Bytes uses as volatile storage (PowerPC64 ABI section 3.2.2. The Stack Frame) plus 112 bytes for the EBB callback handler frame
 |-
 ! align="right"| Low Address
 |}
