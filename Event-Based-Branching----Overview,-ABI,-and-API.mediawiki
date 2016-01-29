@@ -252,7 +252,7 @@ EBB support is[Category:Server] but should be treated as optional.  Therefore th
 
 The '''handler''' and '''context''' will be stored per-thread in the TCB header (GLIBC 2.18+) or internal TLS data. When the PMU exception occurs GLIBC will call '''handler(context)'''.
 
-'''ppcebb_enable_branches()''' allows a user to disable event-based branches against a previously registered ebb handler. This is for all threads.
+'''ppcebb_disable_branches()''' allows a user to disable event-based branches against a previously registered ebb handler. This is for all threads.
 
 '''ppcebb_enable_branches()''' allows a user to enable event-based branches against a previously register ebb handler that has been disabled. This is for all threads.
 
